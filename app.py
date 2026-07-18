@@ -13,30 +13,34 @@ ODDS_API_KEY = "94ae4550d28ddea270d24d2c759a680d27b31762b01b4d73bb711c19e967256e
 bot = telebot.TeleBot(BOT_TOKEN)
 moscow = pytz.timezone('Europe/Moscow')
 
-# ПРОВЕРКА КЛЮЧА — напишет в лог Render
-def check_api_key():
-    url = f"https://api.the-odds-api.com/v4/sports?apiKey={ODDS_API_KEY}"
-    try:
-        response = requests.get(url, timeout=10)
-        print(f"🔍 Статус проверки ключа: {response.status_code}")
-        if response.status_code == 200:
-            data = response.json()
-            print(f"✅ Ключ работает! Найдено лиг: {len(data)}")
-            for sport in data[:5]:
-                print(f"  - {sport['key']}: {sport['title']}")
-            return data
-        else:
-            print(f"❌ Ошибка: {response.text[:200]}")
-            return None
-    except Exception as e:
-        print(f"❌ Исключение: {e}")
-        return None
-
 def get_matches():
-    # Сначала проверим ключ при каждом запуске
-    check_api_key()
+    # 1. Сначала проверим, какие виды спорта доступны
+    sports_url = f"https://api.the-odds-api.com/v4/sports?apiKey={ODDS_API_KEY}"
+    try:
+        sports_response = requests.get(sports_url, timeout=10)
+        print(f"🔍 Статус /sports: {sports_response.status_code}")
+        if sports_response.status_code == 200:
+            sports_data = sports_response.json()
+            print(f"✅ Доступно видов спорта: {len(sports_data)}")
+            # Берём первую попавшуюся футбольную лигу
+            soccer_league = None
+            for sport in sports_data:
+                if 'soccer' in sport['key']:
+                    soccer_league = sport['key']
+                    break
+            if not soccer_league:
+                print("❌ Футбольные лиги не найдены")
+                return []
+            print(f"⚽ Используем лигу: {soccer_league}")
+        else:
+            print(f"❌ Ошибка /sports: {sports_response.text[:200]}")
+            return []
+    except Exception as e:
+        print(f"❌ Исключение /sports: {e}")
+        return []
 
-    url = f"https://api.the-odds-api.com/v4/sports/soccer_epl/odds"
+    # 2. Запрашиваем матчи по найденной лиге
+    odds_url = f"https://api.the-odds-api.com/v4/sports/{soccer_league}/odds"
     params = {
         "apiKey": ODDS_API_KEY,
         "regions": "eu",
@@ -44,10 +48,10 @@ def get_matches():
         "oddsFormat": "decimal"
     }
     try:
-        response = requests.get(url, params=params, timeout=10)
-        print(f"🔍 Статус запроса матчей: {response.status_code}")
-        if response.status_code == 200:
-            data = response.json()
+        odds_response = requests.get(odds_url, params=params, timeout=10)
+        print(f"🔍 Статус /odds: {odds_response.status_code}")
+        if odds_response.status_code == 200:
+            data = odds_response.json()
             print(f"✅ Найдено матчей: {len(data)}")
             matches = []
             for match in data[:5]:
@@ -62,10 +66,10 @@ def get_matches():
                 })
             return matches
         else:
-            print(f"❌ Ошибка запроса матчей: {response.text[:200]}")
+            print(f"❌ Ошибка /odds: {odds_response.text[:200]}")
             return []
     except Exception as e:
-        print(f"❌ Исключение: {e}")
+        print(f"❌ Исключение /odds: {e}")
         return []
 
 def send_matches():
@@ -73,7 +77,7 @@ def send_matches():
     if not matches:
         bot.send_message(CHAT_ID, "⚪ Ближайших матчей нет.")
         return
-    text = "⚽ БЛИЖАЙШИЕ МАТЧИ (кэф 1.35–1.75):\n\n"
+    text = "⚽ БЛИЖАЙШИЕ МАТЧИ:\n\n"
     for m in matches:
         text += f"• {m['home']} – {m['away']}\n"
         text += f"  Старт: {m['time']}\n\n"
