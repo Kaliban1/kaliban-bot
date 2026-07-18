@@ -3,8 +3,12 @@ import telebot
 import requests
 from datetime import datetime
 import pytz
+import logging
 
 app = Flask(__name__)
+
+# Настройка логов
+logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = "8803098894:AAGhQgQegH98xjM5ct1P5ZdosFpdk1A8SH4"
 CHAT_ID = 766497340
@@ -14,32 +18,31 @@ bot = telebot.TeleBot(BOT_TOKEN)
 moscow = pytz.timezone('Europe/Moscow')
 
 def get_matches():
-    # 1. Сначала проверим, какие виды спорта доступны
+    logging.info("🔍 Проверяем API-ключ...")
     sports_url = f"https://api.the-odds-api.com/v4/sports?apiKey={ODDS_API_KEY}"
     try:
         sports_response = requests.get(sports_url, timeout=10)
-        print(f"🔍 Статус /sports: {sports_response.status_code}")
+        logging.info(f"Статус /sports: {sports_response.status_code}")
         if sports_response.status_code == 200:
             sports_data = sports_response.json()
-            print(f"✅ Доступно видов спорта: {len(sports_data)}")
-            # Берём первую попавшуюся футбольную лигу
+            logging.info(f"✅ Доступно видов спорта: {len(sports_data)}")
             soccer_league = None
             for sport in sports_data:
                 if 'soccer' in sport['key']:
                     soccer_league = sport['key']
                     break
             if not soccer_league:
-                print("❌ Футбольные лиги не найдены")
+                logging.error("❌ Футбольные лиги не найдены")
                 return []
-            print(f"⚽ Используем лигу: {soccer_league}")
+            logging.info(f"⚽ Используем лигу: {soccer_league}")
         else:
-            print(f"❌ Ошибка /sports: {sports_response.text[:200]}")
+            logging.error(f"❌ Ошибка /sports: {sports_response.text[:200]}")
             return []
     except Exception as e:
-        print(f"❌ Исключение /sports: {e}")
+        logging.error(f"❌ Исключение /sports: {e}")
         return []
 
-    # 2. Запрашиваем матчи по найденной лиге
+    logging.info("🔍 Запрашиваем матчи...")
     odds_url = f"https://api.the-odds-api.com/v4/sports/{soccer_league}/odds"
     params = {
         "apiKey": ODDS_API_KEY,
@@ -49,10 +52,10 @@ def get_matches():
     }
     try:
         odds_response = requests.get(odds_url, params=params, timeout=10)
-        print(f"🔍 Статус /odds: {odds_response.status_code}")
+        logging.info(f"Статус /odds: {odds_response.status_code}")
         if odds_response.status_code == 200:
             data = odds_response.json()
-            print(f"✅ Найдено матчей: {len(data)}")
+            logging.info(f"✅ Найдено матчей: {len(data)}")
             matches = []
             for match in data[:5]:
                 home = match.get("home_team", "?")
@@ -66,22 +69,26 @@ def get_matches():
                 })
             return matches
         else:
-            print(f"❌ Ошибка /odds: {odds_response.text[:200]}")
+            logging.error(f"❌ Ошибка /odds: {odds_response.text[:200]}")
             return []
     except Exception as e:
-        print(f"❌ Исключение /odds: {e}")
+        logging.error(f"❌ Исключение /odds: {e}")
         return []
 
 def send_matches():
+    logging.info("🚀 Запуск send_matches()")
     matches = get_matches()
+    logging.info(f"Результат get_matches(): {len(matches)} матчей")
     if not matches:
         bot.send_message(CHAT_ID, "⚪ Ближайших матчей нет.")
+        logging.info("✅ Сообщение 'нет матчей' отправлено")
         return
     text = "⚽ БЛИЖАЙШИЕ МАТЧИ:\n\n"
     for m in matches:
         text += f"• {m['home']} – {m['away']}\n"
         text += f"  Старт: {m['time']}\n\n"
     bot.send_message(CHAT_ID, text)
+    logging.info("✅ Уведомление с матчами отправлено")
 
 @app.route('/')
 def home():
@@ -89,6 +96,7 @@ def home():
 
 @app.route('/run')
 def run_bot():
+    logging.info("📩 Получен запрос /run")
     send_matches()
     return "✅ Уведомление отправлено!"
 
