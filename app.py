@@ -13,7 +13,29 @@ ODDS_API_KEY = "94ae4550d28ddea270d24d2c759a680d27b31762b01b4d73bb711c19e967256e
 bot = telebot.TeleBot(BOT_TOKEN)
 moscow = pytz.timezone('Europe/Moscow')
 
+# ПРОВЕРКА КЛЮЧА — напишет в лог Render
+def check_api_key():
+    url = f"https://api.the-odds-api.com/v4/sports?apiKey={ODDS_API_KEY}"
+    try:
+        response = requests.get(url, timeout=10)
+        print(f"🔍 Статус проверки ключа: {response.status_code}")
+        if response.status_code == 200:
+            data = response.json()
+            print(f"✅ Ключ работает! Найдено лиг: {len(data)}")
+            for sport in data[:5]:
+                print(f"  - {sport['key']}: {sport['title']}")
+            return data
+        else:
+            print(f"❌ Ошибка: {response.text[:200]}")
+            return None
+    except Exception as e:
+        print(f"❌ Исключение: {e}")
+        return None
+
 def get_matches():
+    # Сначала проверим ключ при каждом запуске
+    check_api_key()
+
     url = f"https://api.the-odds-api.com/v4/sports/soccer_epl/odds"
     params = {
         "apiKey": ODDS_API_KEY,
@@ -23,8 +45,10 @@ def get_matches():
     }
     try:
         response = requests.get(url, params=params, timeout=10)
+        print(f"🔍 Статус запроса матчей: {response.status_code}")
         if response.status_code == 200:
             data = response.json()
+            print(f"✅ Найдено матчей: {len(data)}")
             matches = []
             for match in data[:5]:
                 home = match.get("home_team", "?")
@@ -38,9 +62,10 @@ def get_matches():
                 })
             return matches
         else:
+            print(f"❌ Ошибка запроса матчей: {response.text[:200]}")
             return []
     except Exception as e:
-        print(f"Ошибка: {e}")
+        print(f"❌ Исключение: {e}")
         return []
 
 def send_matches():
